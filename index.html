@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>색깔 반죽 공장</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: #f3f4f6; /* 밝고 부드러운 배경 */
+            user-select: none;
+            overflow-x: hidden;
+            touch-action: manipulation; /* 모바일 더블탭 줌 방지 */
+        }
+
+        .fade-transition {
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        /* 찰흙 질감 (모든 찰흙에 동일하게 적용하기 위한 공통 속성) */
+        .clay-texture {
+            border-radius: 50%;
+            box-shadow: 
+                inset -6px -6px 12px rgba(0,0,0,0.15),
+                inset 6px 6px 12px rgba(255,255,255,0.4),
+                0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        /* 파이프에서 떨어지는 작은 반죽 */
+        .clay-blob {
+            width: 55px;
+            height: 55px;
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            flex-shrink: 0;
+            margin: 4px;
+        }
+        .clay-blob:active {
+            transform: scale(0.9);
+        }
+
+        /* 완성된 큰 반죽 (질감 동일, 크기만 확대) */
+        .clay-result {
+            width: 90px;
+            height: 90px;
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            margin: 0 auto;
+            display: block;
+        }
+
+        /* 레시피 보드용 작은 클레이 */
+        .recipe-clay {
+            width: 45px;
+            height: 45px;
+            margin: 0 auto;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0); opacity: 0; }
+            80% { transform: scale(1.1); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes squeezeToCenter {
+            0% { transform: scale(1) translate(0, 0); opacity: 1; }
+            50% { transform: scale(0.5) translate(0, 20px); opacity: 0.8; }
+            100% { transform: scale(0) translate(0, 60px); opacity: 0; }
+        }
+
+        .mixing-animation { 
+            animation: squeezeToCenter 0.6s ease-in forwards; 
+        }
+
+        /* 컨베이어 벨트 애니메이션 */
+        @keyframes scroll-belt {
+            from { background-position-x: 0; }
+            to { background-position-x: -40px; }
+        }
+        .moving-belt {
+            animation: scroll-belt 0.4s linear infinite;
+        }
+        .conveyor-belt {
+            background: repeating-linear-gradient(90deg, #64748b, #64748b 20px, #475569 20px, #475569 40px);
+            border-radius: 6px;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.4), 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* 깔끔해진 레시피 종이 (줄무늬 삭제) */
+        .paper-receipt {
+            background-color: #fdfbf7;
+            border: 1px solid #e5e7eb;
+            box-shadow: 2px 4px 10px rgba(0,0,0,0.05);
+            border-radius: 12px;
+        }
+
+        /* 파이프 밸브 */
+        .pipe-valve {
+            box-shadow: 0 6px 0 rgba(0,0,0,0.2);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .pipe-valve:active {
+            transform: translateY(6px);
+            box-shadow: 0 0 0 rgba(0,0,0,0);
+        }
+
+        /* 공장 메인 파이프 디자인 */
+        .factory-main-pipe {
+            background: linear-gradient(to bottom, #9ca3af, #6b7280, #9ca3af);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .factory-sub-pipe {
+            background: linear-gradient(to right, #9ca3af, #d1d5db, #9ca3af);
+            box-shadow: inset 0 -2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* 스크롤바 숨기기 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="text-gray-800 h-screen flex flex-col relative">
+
+    <div id="homeScreen" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-gray-100 fade-transition px-4">
+        <h1 class="text-5xl font-black mb-2 text-gray-800 drop-shadow-sm text-center">색깔 반죽 공장</h1>
+        <p class="text-gray-500 mb-10 text-lg font-bold">원하는 모드를 선택하세요</p>
+        
+        <div class="w-full max-w-md flex flex-col gap-5">
+            <!-- 1단계 자유 연습 -->
+            <button onclick="startGame('free')" class="w-full py-6 bg-emerald-500 hover:bg-emerald-400 text-white rounded-3xl text-2xl font-black shadow-[0_6px_0_#047857] active:translate-y-1 active:shadow-[0_2px_0_#047857] transition-all cursor-pointer">
+                1단계: 자유 반죽 모드 🎨<br>
+                <span class="text-base font-bold text-emerald-100 mt-2 block">마음대로 색깔을 섞어봐요!</span>
+            </button>
+            <!-- 2단계 반죽 레시피 -->
+            <button onclick="startGame('recipe')" class="w-full py-6 bg-sky-500 hover:bg-sky-400 text-white rounded-3xl text-2xl font-black shadow-[0_6px_0_#0369a1] active:translate-y-1 active:shadow-[0_2px_0_#0369a1] transition-all cursor-pointer">
+                2단계: 레시피 모드 📜<br>
+                <span class="text-base font-bold text-sky-100 mt-2 block">레시피를 보고 똑같은 반죽을 만들어요!</span>
+            </button>
+            <!-- 3단계 실전 챌린지 -->
+            <button onclick="startGame('challenge')" class="w-full py-6 bg-rose-500 hover:bg-rose-400 text-white rounded-3xl text-2xl font-black shadow-[0_6px_0_#be123c] active:translate-y-1 active:shadow-[0_2px_0_#be123c] transition-all relative overflow-hidden cursor-pointer">
+                3단계: 실전 게임 모드 👑<br>
+                <span class="text-base font-bold text-rose-100 mt-2 block">도전! 목표 색깔을 직접 맞춰봐요!</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 결과 모달 -->
+    <div id="resultModal" class="hidden absolute inset-0 z-[70] bg-black bg-opacity-80 flex flex-col items-center justify-center fade-transition opacity-0 px-4">
+        <div class="bg-white p-8 rounded-3xl text-center max-w-sm w-full shadow-2xl">
+            <h2 id="resultTitle" class="text-4xl font-black mb-4">결과</h2>
+            <p id="resultDesc" class="text-gray-600 mb-8 text-lg font-bold">메시지</p>
+            <div id="resultButtons" class="flex flex-col gap-3"></div>
+        </div>
+    </div>
+
+    <!-- 힌트 모달 -->
+    <div id="hintModal" class="hidden absolute inset-0 z-[60] bg-black bg-opacity-60 flex flex-col items-center justify-center fade-transition opacity-0 px-4">
+        <div class="bg-white p-6 rounded-3xl text-center max-w-xs w-full shadow-2xl">
+            <h2 class="text-2xl font-black mb-4 text-amber-500">💡 힌트</h2>
+            <p id="hintText" class="text-gray-700 text-lg font-bold mb-6 leading-relaxed">힌트 내용</p>
+            <button onclick="closeHint()" class="w-full py-4 bg-amber-400 hover:bg-amber-500 text-white rounded-2xl font-black text-xl shadow-[0_4px_0_#d97706] active:translate-y-1 active:shadow-none cursor-pointer transition-all">작업대로 (5초)</button>
+        </div>
+    </div>
+
+    <!-- 일시정지 모달 -->
+    <div id="pauseModal" class="hidden absolute inset-0 z-[80] bg-black bg-opacity-70 flex flex-col items-center justify-center fade-transition opacity-0 px-4">
+        <div class="bg-white p-8 rounded-3xl text-center max-w-sm w-full shadow-2xl">
+            <h2 class="text-3xl font-black mb-8 text-gray-800">⏸️ 일시 정지</h2>
+            <div class="flex flex-col gap-4">
+                <button onclick="resumeGame()" class="w-full py-4 bg-indigo-500 hover:bg-indigo-400 text-white rounded-2xl text-xl font-black shadow-[0_4px_0_#4338ca] active:translate-y-1 active:shadow-none transition-all cursor-pointer">계속 도전하기</button>
+                <button onclick="goHome()" class="w-full py-4 bg-gray-500 hover:bg-gray-400 text-white rounded-2xl text-xl font-black shadow-[0_4px_0_#4b5563] active:translate-y-1 active:shadow-none transition-all cursor-pointer">홈으로 돌아가기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 튜토리얼 모달 -->
+    <div id="tutorialModal" class="hidden absolute inset-0 z-[90] bg-black bg-opacity-80 flex flex-col items-center justify-center fade-transition opacity-0 px-4">
+        <div class="bg-white p-8 rounded-3xl text-center max-w-sm w-full shadow-2xl relative">
+            <button onclick="skipTutorial()" class="absolute top-4 right-5 text-gray-400 hover:text-gray-600 font-bold text-sm cursor-pointer">건너뛰기 ✕</button>
+            <div id="tutorialIcon" class="text-6xl mb-4 drop-shadow-sm">🎯</div>
+            <div class="flex justify-center gap-2 mb-6" id="tutorialDots">
+                <!-- Dots generated by JS -->
+            </div>
+            <h2 id="tutorialTitle" class="text-2xl font-black mb-3 text-gray-800 break-keep leading-tight">제목</h2>
+            <p id="tutorialDesc" class="text-gray-600 mb-8 text-base font-bold break-keep">설명</p>
+            <button id="tutorialNextBtn" onclick="nextTutorialStep()" class="w-full py-4 bg-rose-500 hover:bg-rose-400 text-white rounded-2xl text-xl font-black shadow-[0_4px_0_#be123c] active:translate-y-1 active:shadow-none transition-all cursor-pointer">다음 단계</button>
+        </div>
+    </div>
+
+    <!-- 화면 전체 크기를 꽉 채우고 내부 스크롤을 활성화하여 아이패드/모바일 최적화 -->
+    <div id="gameScreen" class="hidden flex-col h-full w-full relative fade-transition opacity-0 bg-gray-50 pb-24 overflow-y-auto">
+        
+        <!-- 동적 상단 배너 -->
+        <header id="gameBanner" class="px-4 py-3 shadow-md flex items-center justify-between shrink-0 z-20 relative text-white">
+            <button onclick="goHome()" class="px-3 py-1.5 font-bold bg-white/20 hover:bg-white/30 rounded-lg cursor-pointer transition-colors backdrop-blur-sm">← 홈</button>
+            <div class="flex items-center gap-2">
+                <h1 class="text-xl font-black drop-shadow-md" id="modeTitle">공장 가동 중</h1>
+                <!-- 도전 모드 레벨 신호등 -->
+                <div id="trafficLights" class="hidden flex gap-1 bg-black/20 px-2 py-1 rounded-full shadow-inner border border-black/10">
+                    <div id="light1" class="w-3 h-3 rounded-full bg-gray-400/50"></div>
+                    <div id="light2" class="w-3 h-3 rounded-full bg-gray-400/50"></div>
+                    <div id="light3" class="w-3 h-3 rounded-full bg-gray-400/50"></div>
+                </div>
+            </div>
+            <!-- 도전 모드용 일시정지 버튼 -->
+            <div class="w-16 flex justify-end">
+                <button id="pauseBtn" onclick="pauseGame()" class="hidden px-3 py-1.5 font-bold bg-white/20 hover:bg-white/30 rounded-lg cursor-pointer transition-colors backdrop-blur-sm">⏸️</button>
+            </div>
+        </header>
+
+        <!-- 공장 파이프 디자인 -->
+        <div class="w-full h-8 factory-main-pipe shrink-0 z-10 relative flex items-center justify-center border-b border-gray-800">
+            <div class="w-full h-2 bg-black/10 absolute top-1"></div> <!-- 파이프 입체감 -->
+        </div>
+        
+        <div class="flex justify-evenly w-full max-w-3xl mx-auto shrink-0 z-0 bg-gray-200 py-3 shadow-inner border-b-4 border-gray-300">
+            <!-- 5가지 색상 밸브 (태블릿에서 크기 살짝 확대) -->
+            <div class="flex flex-col items-center relative">
+                <div class="w-10 h-6 factory-sub-pipe absolute -top-3 shadow-inner z-0"></div>
+                <button onclick="addClay('red')" class="pipe-valve w-14 h-14 md:w-16 md:h-16 bg-red-500 rounded-full flex items-center justify-center z-10 cursor-pointer border-4 border-red-400 mt-2 hover:brightness-110">
+                    <div class="w-8 h-2 md:w-10 md:h-2.5 bg-white/40 rounded-full"></div>
+                </button>
+                <span class="text-sm font-black text-red-600 mt-1">빨강</span>
+            </div>
+            <div class="flex flex-col items-center relative">
+                <div class="w-10 h-6 factory-sub-pipe absolute -top-3 shadow-inner z-0"></div>
+                <button onclick="addClay('yellow')" class="pipe-valve w-14 h-14 md:w-16 md:h-16 bg-yellow-400 rounded-full flex items-center justify-center z-10 cursor-pointer border-4 border-yellow-300 mt-2 hover:brightness-110">
+                    <div class="w-8 h-2 md:w-10 md:h-2.5 bg-white/50 rounded-full"></div>
+                </button>
+                <span class="text-sm font-black text-yellow-600 mt-1">노랑</span>
+            </div>
+            <div class="flex flex-col items-center relative">
+                <div class="w-10 h-6 factory-sub-pipe absolute -top-3 shadow-inner z-0"></div>
+                <button onclick="addClay('blue')" class="pipe-valve w-14 h-14 md:w-16 md:h-16 bg-blue-500 rounded-full flex items-center justify-center z-10 cursor-pointer border-4 border-blue-400 mt-2 hover:brightness-110">
+                    <div class="w-8 h-2 md:w-10 md:h-2.5 bg-white/40 rounded-full"></div>
+                </button>
+                <span class="text-sm font-black text-blue-600 mt-1">파랑</span>
+            </div>
+            <div class="flex flex-col items-center relative">
+                <div class="w-10 h-6 factory-sub-pipe absolute -top-3 shadow-inner z-0"></div>
+                <button onclick="addClay('white')" class="pipe-valve w-14 h-14 md:w-16 md:h-16 bg-gray-50 rounded-full flex items-center justify-center z-10 cursor-pointer border-4 border-gray-200 mt-2 hover:brightness-95">
+                    <div class="w-8 h-2 md:w-10 md:h-2.5 bg-black/10 rounded-full"></div>
+                </button>
+                <span class="text-sm font-black text-gray-500 mt-1">하양</span>
+            </div>
+            <div class="flex flex-col items-center relative">
+                <div class="w-10 h-6 factory-sub-pipe absolute -top-3 shadow-inner z-0"></div>
+                <button onclick="addClay('black')" class="pipe-valve w-14 h-14 md:w-16 md:h-16 bg-gray-800 rounded-full flex items-center justify-center z-10 cursor-pointer border-4 border-gray-700 mt-2 hover:brightness-125">
+                    <div class="w-8 h-2 md:w-10 md:h-2.5 bg-white/20 rounded-full"></div>
+                </button>
+                <span class="text-sm font-black text-gray-800 mt-1">검정</span>
+            </div>
+        </div>
+
+        <div id="infoContainer" class="w-full max-w-2xl mx-auto px-4 mt-4 shrink-0 flex flex-col gap-3">
+            <!-- 레시피 모드 주문서 -->
+            <div id="recipeBoard" class="hidden paper-receipt p-4 w-full max-w-sm mx-auto flex-col relative z-0">
+                <div class="absolute -top-3 left-1/2 -translate-x-1/2 w-14 h-4 bg-amber-200/80 rounded shadow-sm transform -rotate-2"></div>
+                <h2 class="text-sm font-black text-gray-500 mb-2 text-center uppercase tracking-widest">📝 반죽 레시피</h2>
+                <div class="flex items-center justify-center gap-6 w-full">
+                    <div class="flex flex-col items-center shrink-0">
+                        <div id="targetColorClay" class="clay-texture recipe-clay mb-1"></div>
+                        <span class="text-xs font-black text-gray-600">만들 색깔</span>
+                    </div>
+                    <div class="w-px h-16 bg-gray-200 mx-1"></div>
+                    <div id="recipeText" class="text-gray-700 font-bold text-sm flex flex-col items-start gap-1.5 grow"></div>
+                </div>
+            </div>
+
+            <!-- 도전 모드 정보창 -->
+            <div id="challengeInfo" class="hidden bg-white border-2 border-rose-100 rounded-2xl p-4 shadow-sm w-full max-w-sm mx-auto">
+                <div class="flex justify-between items-center mb-2">
+                    <span id="challengeLevelText" class="font-black text-rose-700 bg-rose-50 px-3 py-1 rounded-full text-sm">1단계 (1/10)</span>
+                    <div class="flex gap-1 text-rose-500 text-lg drop-shadow-sm" id="heartsContainer">❤️ ❤️ ❤️ ❤️ ❤️</div>
+                </div>
+                <!-- 타이머 바 -->
+                <div class="flex items-center gap-3 mt-3">
+                    <div class="flex-1">
+                        <div class="h-4 bg-gray-100 rounded-full overflow-hidden shadow-inner border border-gray-200">
+                            <div id="timerBar" class="h-full bg-rose-400 w-full transition-all duration-100 linear rounded-full"></div>
+                        </div>
+                    </div>
+                </div>
+                <!-- 목표 색상 표시 -->
+                <div class="mt-4 text-center bg-rose-50/50 py-3 rounded-xl border border-rose-100/50">
+                    <div class="flex items-center justify-center gap-6">
+                        <div class="flex flex-col items-center">
+                            <div id="challengeTargetClay" class="clay-texture recipe-clay mb-1 shadow-md"></div>
+                            <span class="text-xs font-black text-gray-600">목표 색깔</span>
+                        </div>
+                        <div class="text-xl font-black text-gray-700">총 <span id="challengeTotalCount" class="text-rose-600 text-4xl mx-1">0</span> 덩이</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 가로 화면에서 남는 공간을 꽉 채우도록 flex-grow 적용 -->
+        <div class="w-full max-w-3xl mx-auto px-4 mt-4 mb-4 flex-grow flex flex-col relative">
+             <div class="flex justify-between items-end mb-1 px-2 shrink-0">
+                <span class="text-2xl font-black text-gray-700 drop-shadow-sm">반죽 작업대</span>
+                <span id="clayCountDisplay" class="text-sm font-bold text-gray-600 bg-gray-200 px-3 py-1 rounded-full shadow-inner">0 / 10 덩이</span>
+            </div>
+            
+            <!-- 높이를 고정(h-56)하지 않고 화면 크기에 맞춰 늘어나도록(flex-1) 수정 -->
+            <div id="mixingArea" class="w-full flex-1 min-h-[160px] md:min-h-[200px] bg-white border-4 border-gray-300 rounded-2xl shadow-inner relative flex flex-wrap justify-center content-start p-4 gap-2 overflow-y-auto no-scrollbar">
+                <span id="mixingAreaPlaceholder" class="absolute inset-0 flex items-center justify-center text-gray-400 text-lg font-black pointer-events-none text-center px-4 z-0">
+                    위쪽 파이프 버튼을 눌러<br>반죽을 올려보세요!
+                </span>
+            </div>
+            
+            <!-- 공장 컨베이어 벨트 데코 (섞을 때 애니메이션) -->
+            <div id="conveyorBelt" class="w-full h-6 conveyor-belt mt-1 shrink-0"></div>
+        </div>
+        
+        <div id="statusMessage" class="text-center font-black text-lg h-8 mt-1 mb-8 shrink-0 transition-all opacity-0">상태 메시지</div>
+
+        <!-- 하단 조작 버튼 -->
+        <div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t flex gap-3 shadow-[0_-4px_10px_-1px_rgba(0,0,0,0.05)] z-30">
+            <div class="max-w-3xl mx-auto w-full flex gap-3">
+                <button onclick="clearDough()" class="w-1/3 py-4 bg-gray-200 hover:bg-gray-300 text-gray-600 font-black rounded-2xl text-xl shadow-[0_4px_0_#d1d5db] active:translate-y-1 active:shadow-none transition-all cursor-pointer">비우기</button>
+                <button onclick="mixDough()" class="w-2/3 py-4 bg-indigo-500 hover:bg-indigo-400 text-white font-black rounded-2xl text-2xl shadow-[0_4px_0_#4338ca] active:translate-y-1 active:shadow-none transition-all cursor-pointer flex items-center justify-center gap-2">
+                    반죽 섞기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const colors = {
+            red: { hex: '#ef4444', name: '빨강' },
+            yellow: { hex: '#facc15', name: '노랑' },
+            blue: { hex: '#3b82f6', name: '파랑' },
+            white: { hex: '#f9fafb', name: '하양' },
+            black: { hex: '#1f2937', name: '검정' }
+        };
+
+        let currentColors = [];
+        const MAX_CLAY = 10;
+        let currentMode = 'free'; 
+        
+        let currentRecipe = {}; 
+        let stageLevel = 1; // 1, 2, 3 단계
+        let currentStage = 1;
+        let hearts = 5;
+        let timerInterval;
+        let timeLeft = 20; 
+        let maxTime = 20;
+        let wrongAttempts = 0; 
+        let messageTimeout;
+        let hintTimeout; // 힌트 5초 타이머
+        let isMixing = false; // 버튼 무한클릭 방지
+        let isPaused = false;
+        
+        // 튜토리얼 관련 변수
+        let challengeTutorialSeen = false;
+        let currentTutorialStep = 0;
+        const tutorialSteps = [
+            {
+                title: "목표 반죽과 총 개수를 확인해 보세요.",
+                desc: "어떤 색을 몇 개 섞어야 할지 머릿속으로 먼저 생각해요.",
+                emoji: "🎯"
+            },
+            {
+                title: "시간이 지나기 전에 반죽을 섞어 주세요.",
+                desc: "시간이 다 되거나 틀리면 하트가 줄어들어요.",
+                emoji: "⏳"
+            },
+            {
+                title: "틀려도 괜찮아요. 힌트가 도와줘요!",
+                desc: "정답이 아닐 때 힌트를 확인하며 다시 도전할 수 있어요.",
+                emoji: "💡"
+            },
+            {
+                title: "초수부터 고수까지 차근차근 올라가 보세요.",
+                desc: "화면 위 신호등에서 레벨을 확인할 수 있어요. 마지막 단계까지 도전해보세요!",
+                emoji: "🚦"
+            }
+        ];
+
+        // 문제 중복 방지를 위한 셋 (Set)
+        let usedRecipes = new Set();
+
+        // Audio Context Setup
+        let audioCtx;
+        function ensureAudio() {
+            if (!audioCtx) {
+                try {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                } catch(e) { console.warn('Web Audio API 미지원 브라우저입니다.'); }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // 효과음 재생 유틸리티
+        function playTone(freq, type, duration, vol = 0.1) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(vol, audioCtx.currentTime + 0.05);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime + duration - 0.1);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + duration);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playClickSound() { playTone(880, 'sine', 0.1, 0.05); } // 맑은 A5 음
+        function playPopSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+        
+        // 툭 반죽 떨어지는 소리 (파이프 누를 때)
+        function playDropSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        // 믹서기 돌아가는 소리 (저음에서 올라갔다 내려옴)
+        function playDeepMotorSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            // 거슬리지 않도록 덜 날카로운 파형 사용
+            osc.type = 'triangle'; 
+            
+            // 80Hz에서 시작해 200Hz로 위이~ 올라갔다가 다시 80Hz로 잉~ 내려오는 소리
+            osc.frequency.setValueAtTime(80, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(200, audioCtx.currentTime + 0.3); 
+            osc.frequency.linearRampToValueAtTime(80, audioCtx.currentTime + 0.6);
+            
+            // 자연스러운 볼륨 페이드 인/아웃
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime + 0.15);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime + 0.45);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.6);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.6);
+        }
+
+        function playCorrectSound() {
+            playTone(523.25, 'sine', 0.15, 0.1); // C5
+            setTimeout(() => playTone(659.25, 'sine', 0.15, 0.1), 100); // E5
+            setTimeout(() => playTone(783.99, 'sine', 0.3, 0.1), 200); // G5
+        }
+
+        function playWrongSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.3); // 피융~ 하강음
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        const homeScreen = document.getElementById('homeScreen');
+        const gameScreen = document.getElementById('gameScreen');
+        const mixingArea = document.getElementById('mixingArea');
+        const statusMessage = document.getElementById('statusMessage');
+        const clayCountDisplay = document.getElementById('clayCountDisplay');
+        const mixingAreaPlaceholder = document.getElementById('mixingAreaPlaceholder');
+        const conveyorBelt = document.getElementById('conveyorBelt');
+        const gameBanner = document.getElementById('gameBanner');
+        
+        const recipeBoard = document.getElementById('recipeBoard');
+        const challengeInfo = document.getElementById('challengeInfo');
+        const resultModal = document.getElementById('resultModal');
+        const hintModal = document.getElementById('hintModal');
+        const pauseModal = document.getElementById('pauseModal');
+        const timerBar = document.getElementById('timerBar');
+
+        function startGame(mode) {
+            ensureAudio();
+            playClickSound();
+            currentMode = mode;
+            
+            if (mode === 'challenge') {
+                stageLevel = 1;
+                currentStage = 1;
+                hearts = 5;
+                usedRecipes.clear(); // 게임 시작 시 출제 기록 초기화
+            }
+            
+            homeScreen.style.opacity = '0';
+            setTimeout(() => {
+                homeScreen.classList.add('hidden');
+                gameScreen.classList.remove('hidden');
+                gameScreen.classList.add('flex');
+                setupModeUI(mode);
+                setTimeout(() => gameScreen.style.opacity = '1', 50);
+                clearDough(true);
+            }, 300);
+        }
+
+        function goHome() {
+            if (isMixing) return;
+            ensureAudio();
+            playClickSound();
+            clearInterval(timerInterval);
+            clearTimeout(hintTimeout);
+            isPaused = false;
+            
+            resultModal.style.opacity = '0';
+            pauseModal.style.opacity = '0';
+            const tutModal = document.getElementById('tutorialModal');
+            if (tutModal) tutModal.style.opacity = '0';
+
+            setTimeout(() => {
+                resultModal.classList.add('hidden');
+                pauseModal.classList.add('hidden');
+                if (tutModal) tutModal.classList.add('hidden');
+            }, 300);
+            
+            gameScreen.style.opacity = '0';
+            setTimeout(() => {
+                gameScreen.classList.add('hidden');
+                gameScreen.classList.remove('flex');
+                homeScreen.classList.remove('hidden');
+                setTimeout(() => homeScreen.style.opacity = '1', 50);
+                clearDough(true);
+            }, 300);
+        }
+
+        function setupModeUI(mode) {
+            recipeBoard.classList.add('hidden');
+            challengeInfo.classList.add('hidden');
+            recipeBoard.classList.remove('flex');
+            document.getElementById('pauseBtn').classList.add('hidden');
+            document.getElementById('trafficLights').classList.add('hidden');
+
+            if (mode === 'free') {
+                document.getElementById('modeTitle').textContent = '1단계: 자유 반죽 모드';
+                gameBanner.className = 'px-4 py-3 shadow-md flex items-center justify-between shrink-0 z-20 relative text-white bg-emerald-500';
+            } else if (mode === 'recipe') {
+                document.getElementById('modeTitle').textContent = '2단계: 레시피 모드';
+                gameBanner.className = 'px-4 py-3 shadow-md flex items-center justify-between shrink-0 z-20 relative text-white bg-sky-500';
+                recipeBoard.classList.remove('hidden');
+                recipeBoard.classList.add('flex');
+                generateRecipe();
+            } else if (mode === 'challenge') {
+                document.getElementById('modeTitle').textContent = '3단계: 실전 게임 모드';
+                gameBanner.className = 'px-4 py-3 shadow-md flex items-center justify-between shrink-0 z-20 relative text-white bg-rose-500';
+                challengeInfo.classList.remove('hidden');
+                document.getElementById('pauseBtn').classList.remove('hidden');
+                document.getElementById('trafficLights').classList.remove('hidden');
+                document.getElementById('trafficLights').classList.add('flex');
+                checkAndStartChallenge();
+            }
+        }
+
+        function checkAndStartChallenge() {
+            if (!challengeTutorialSeen) {
+                showTutorial();
+            } else {
+                startChallengeProblem();
+            }
+        }
+
+        function showTutorial() {
+            currentTutorialStep = 0;
+            updateTutorialUI();
+            const modal = document.getElementById('tutorialModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.style.opacity = '1', 10);
+        }
+
+        function updateTutorialUI() {
+            const step = tutorialSteps[currentTutorialStep];
+            document.getElementById('tutorialIcon').textContent = step.emoji;
+            document.getElementById('tutorialTitle').innerHTML = `<span class="block text-xl text-rose-500 mb-1">${currentTutorialStep + 1}️⃣</span>${step.title}`;
+            document.getElementById('tutorialDesc').textContent = step.desc;
+
+            const dots = document.getElementById('tutorialDots');
+            dots.innerHTML = '';
+            for(let i=0; i<tutorialSteps.length; i++) {
+                const dot = document.createElement('div');
+                dot.className = `h-2.5 rounded-full ${i === currentTutorialStep ? 'bg-rose-500 w-6 transition-all' : 'bg-gray-200 w-2.5'}`;
+                dots.appendChild(dot);
+            }
+
+            const btn = document.getElementById('tutorialNextBtn');
+            if (currentTutorialStep === tutorialSteps.length - 1) {
+                btn.textContent = '게임 시작하기';
+                btn.className = "w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-white rounded-2xl text-xl font-black shadow-[0_4px_0_#047857] active:translate-y-1 active:shadow-none transition-all cursor-pointer";
+            } else {
+                btn.textContent = '다음 단계';
+                btn.className = "w-full py-4 bg-rose-500 hover:bg-rose-400 text-white rounded-2xl text-xl font-black shadow-[0_4px_0_#be123c] active:translate-y-1 active:shadow-none transition-all cursor-pointer";
+            }
+        }
+
+        function nextTutorialStep() {
+            ensureAudio();
+            playClickSound();
+            if (currentTutorialStep < tutorialSteps.length - 1) {
+                currentTutorialStep++;
+                updateTutorialUI();
+            } else {
+                finishTutorial();
+            }
+        }
+
+        function skipTutorial() {
+            ensureAudio();
+            playClickSound();
+            finishTutorial();
+        }
+
+        function finishTutorial() {
+            challengeTutorialSeen = true;
+            const modal = document.getElementById('tutorialModal');
+            modal.style.opacity = '0';
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                startChallengeProblem();
+            }, 300);
+        }
+
+        function pauseGame() {
+            if (isMixing) return;
+            ensureAudio();
+            playClickSound();
+            isPaused = true;
+            clearInterval(timerInterval);
+            pauseModal.classList.remove('hidden');
+            setTimeout(() => pauseModal.style.opacity = '1', 10);
+        }
+
+        function resumeGame() {
+            ensureAudio();
+            playClickSound();
+            isPaused = false;
+            pauseModal.style.opacity = '0';
+            setTimeout(() => {
+                pauseModal.classList.add('hidden');
+                if (currentMode === 'challenge' && hintModal.classList.contains('hidden')) {
+                    resumeTimer(); // 힌트창이 떠있지 않을 때만 타이머 재개
+                }
+            }, 300);
+        }
+
+        function addClay(colorName) {
+            if (isMixing || isPaused) return;
+            ensureAudio();
+            playDropSound(); // 기존 클릭음에서 '툭' 떨어지는 효과음으로 변경
+            
+            if (currentColors.length >= MAX_CLAY) {
+                showMessage('작업대가 꽉 찼어요! (최대 10개)', 'text-rose-500');
+                return;
+            }
+
+            // 큰 결과물이나 메모가 있으면 지우고 새로 시작
+            if (mixingArea.querySelector('.clay-result')) clearDough(true);
+
+            currentColors.push(colorName);
+            const clayObj = document.createElement('div');
+            clayObj.className = 'clay-texture clay-blob cursor-pointer'; // 공통 질감 클래스 추가
+            clayObj.style.backgroundColor = colors[colorName].hex;
+            
+            // 검정과 파랑에 조금 더 깊은 그림자 부여 (시각적 보정)
+            if(colorName === 'black') {
+                clayObj.style.boxShadow = 'inset -6px -6px 10px rgba(0,0,0,0.6), inset 6px 6px 10px rgba(255,255,255,0.1), 0 4px 8px rgba(0,0,0,0.3)';
+            } else if(colorName === 'blue') {
+                clayObj.style.boxShadow = 'inset -6px -6px 10px rgba(0,0,0,0.3), inset 6px 6px 10px rgba(255,255,255,0.3), 0 4px 8px rgba(0,0,0,0.1)';
+            }
+
+            clayObj.onclick = function() {
+                if (isMixing || isPaused) return;
+                playPopSound();
+                if (currentColors.length > 0) {
+                    const index = Array.from(mixingArea.children).filter(n => n.id !== 'mixingAreaPlaceholder' && !n.classList.contains('memo-tag')).indexOf(this);
+                    if (index > -1) {
+                        currentColors.splice(index, 1);
+                        this.remove();
+                        updateClayCountDisplay();
+                    }
+                }
+            };
+            
+            mixingArea.appendChild(clayObj);
+            updateClayCountDisplay();
+            clayObj.style.transform = 'scale(0)';
+            setTimeout(() => { clayObj.style.transform = 'scale(1)'; }, 10);
+            mixingArea.scrollTop = mixingArea.scrollHeight;
+        }
+
+        function clearDough(isSilent = false) {
+            if (isMixing) return;
+            if (!isSilent) {
+                ensureAudio();
+                playPopSound();
+            }
+            currentColors = [];
+            Array.from(mixingArea.children).forEach(child => {
+                if(child.id !== 'mixingAreaPlaceholder') child.remove();
+            });
+            updateClayCountDisplay();
+            if (!isSilent) showMessage('작업대를 깨끗이 비웠어요!', 'text-gray-500');
+        }
+
+        function updateClayCountDisplay() {
+            clayCountDisplay.textContent = `${currentColors.length} / ${MAX_CLAY}덩이`;
+            if (currentColors.length === 0 && !mixingArea.querySelector('.clay-result')) {
+                mixingAreaPlaceholder.style.display = 'flex';
+            } else {
+                mixingAreaPlaceholder.style.display = 'none';
+            }
+        }
+
+        function showMessage(text, colorClass) {
+            statusMessage.textContent = text;
+            statusMessage.className = `text-center font-black text-lg h-8 mt-4 mb-20 shrink-0 transition-all opacity-100 ${colorClass}`;
+            clearTimeout(messageTimeout);
+            messageTimeout = setTimeout(() => { 
+                statusMessage.classList.replace('opacity-100', 'opacity-0'); 
+            }, 2000);
+        }
+
+        function mixDough() {
+            if (isMixing || isPaused) return;
+            if (currentColors.length === 0) {
+                ensureAudio();
+                playWrongSound();
+                showMessage('먼저 파이프를 눌러 반죽을 올려주세요!', 'text-rose-500');
+                return;
+            }
+
+            isMixing = true;
+            ensureAudio();
+            playDeepMotorSound(); // 저음 모터소리로 변경
+            conveyorBelt.classList.add('moving-belt'); // 컨베이어 벨트 애니메이션 시작
+            
+            if (currentMode === 'challenge') {
+                clearInterval(timerInterval); // 섞는 도중 시간 정지
+            }
+
+            window.lastUserCounts = { red: 0, yellow: 0, blue: 0, white: 0, black: 0 };
+            currentColors.forEach(c => window.lastUserCounts[c]++);
+            
+            // 자유 모드 메모 생성을 위해 현재 색상 복사본 저장
+            const mixedCounts = {...window.lastUserCounts}; 
+
+            showMessage('반죽을 섞고 있어요!', 'text-indigo-500');
+            mixingArea.querySelectorAll('.clay-blob').forEach(blob => blob.classList.add('mixing-animation'));
+
+            setTimeout(() => {
+                conveyorBelt.classList.remove('moving-belt'); // 애니메이션 정지
+                const finalColorHex = calculateMixedColor(currentColors);
+
+                Array.from(mixingArea.children).forEach(child => {
+                    if(child.id !== 'mixingAreaPlaceholder') child.remove();
+                });
+                
+                const resultBlob = document.createElement('div');
+                resultBlob.className = 'clay-texture clay-result'; 
+                resultBlob.style.backgroundColor = finalColorHex;
+                if (isDarkColor(finalColorHex)) {
+                     resultBlob.style.boxShadow = 'inset -8px -8px 16px rgba(0,0,0,0.6), inset 8px 8px 16px rgba(255,255,255,0.1), 0 6px 12px rgba(0,0,0,0.3)';
+                }
+
+                // 자유 모드일 경우 결과물 아래에 메모 표시
+                if (currentMode === 'free') {
+                    const resultContainer = document.createElement('div');
+                    resultContainer.className = 'w-full flex flex-col items-center gap-3';
+                    resultContainer.appendChild(resultBlob);
+                    
+                    const memo = document.createElement('div');
+                    memo.className = 'memo-tag bg-yellow-100 px-4 py-2 rounded-lg shadow-sm border border-yellow-200 text-sm font-bold text-gray-700 flex gap-2 flex-wrap justify-center mt-2';
+                    for (let c in mixedCounts) {
+                        if (mixedCounts[c] > 0) {
+                            memo.innerHTML += `<span class="flex items-center gap-1"><div class="w-3 h-3 rounded-full shadow-inner" style="background-color: ${colors[c].hex}"></div>${colors[c].name} ${mixedCounts[c]}</span>`;
+                        }
+                    }
+                    resultContainer.appendChild(memo);
+                    mixingArea.appendChild(resultContainer);
+                } else {
+                    mixingArea.appendChild(resultBlob);
+                }
+                
+                currentColors = []; 
+                updateClayCountDisplay();
+
+                if (currentMode === 'recipe' || currentMode === 'challenge') {
+                    setTimeout(() => {
+                        checkAnswer(currentMode === 'challenge');
+                        isMixing = false;
+                    }, 800);
+                } else {
+                    playCorrectSound();
+                    showMessage('새로운 반죽 완성!', 'text-emerald-500');
+                    isMixing = false;
+                }
+            }, 600);
+        }
+
+        // 보간 렌더링 방식의 현실적인 감산 혼합 로직
+        function calculateMixedColor(colorsArray) {
+            let counts = { red: 0, yellow: 0, blue: 0, white: 0, black: 0 };
+            colorsArray.forEach(c => counts[c]++);
+
+            let r = counts.red, y = counts.yellow, b = counts.blue, w = counts.white, k = counts.black;
+            let totalPrimary = r + y + b;
+            let total = totalPrimary + w + k;
+            
+            if (total === 0) return '#ffffff';
+
+            let baseR = 255, baseG = 255, baseB = 255;
+
+            if (totalPrimary > 0) {
+                // 원색 비중에 따른 타겟 컬러 블렌딩
+                let ratioR = r / totalPrimary;
+                let ratioY = y / totalPrimary;
+                let ratioB = b / totalPrimary;
+
+                // 빨+노 = 주황 (255, 120, 0)
+                let cRY = [255, 120, 0];
+                // 노+파 = 초록 (0, 180, 50)
+                let cYB = [0, 180, 50];
+                // 빨+파 = 보라 (140, 0, 200)
+                let cRB = [140, 0, 200];
+                // 원색 배열
+                let cR = [239, 68, 68];
+                let cY = [250, 204, 21];
+                let cB = [59, 130, 246];
+
+                if (r > 0 && y > 0 && b === 0) {
+                    baseR = cR[0]*ratioR + cY[0]*ratioY - (min(ratioR, ratioY) * 50);
+                    baseG = cR[1]*ratioR + cY[1]*ratioY - (min(ratioR, ratioY) * 50);
+                    baseB = cR[2]*ratioR + cY[2]*ratioY;
+                } else if (y > 0 && b > 0 && r === 0) {
+                    baseR = cY[0]*ratioY + cB[0]*ratioB - (min(ratioY, ratioB) * 50);
+                    baseG = cY[1]*ratioY + cB[1]*ratioB + (min(ratioY, ratioB) * 30);
+                    baseB = cY[2]*ratioY + cB[2]*ratioB;
+                } else if (r > 0 && b > 0 && y === 0) {
+                    baseR = cR[0]*ratioR + cB[0]*ratioB;
+                    baseG = cR[1]*ratioR + cB[1]*ratioB - (min(ratioR, ratioB) * 50);
+                    baseB = cR[2]*ratioR + cB[2]*ratioB;
+                } else if (r > 0 && y > 0 && b > 0) {
+                    // 빨파노 모두 섞이면 탁한 회갈색 (Muddy Gray)
+                    baseR = 100; baseG = 90; baseB = 80;
+                } else {
+                    baseR = cR[0]*ratioR + cY[0]*ratioY + cB[0]*ratioB;
+                    baseG = cR[1]*ratioR + cY[1]*ratioY + cB[1]*ratioB;
+                    baseB = cR[2]*ratioR + cY[2]*ratioY + cB[2]*ratioB;
+                }
+            }
+
+            // 하양과 검정 블렌딩 (명도 조절)
+            let factorW = w / total;
+            let factorK = k / total;
+
+            // 하양은 RGB를 255로, 검정은 RGB를 20으로 끌어당김
+            let finalR = baseR * (1 - factorW - factorK) + (255 * factorW) + (20 * factorK);
+            let finalG = baseG * (1 - factorW - factorK) + (255 * factorW) + (20 * factorK);
+            let finalB = baseB * (1 - factorW - factorK) + (255 * factorW) + (20 * factorK);
+
+            finalR = Math.max(15, Math.min(245, Math.round(finalR)));
+            finalG = Math.max(15, Math.min(245, Math.round(finalG)));
+            finalB = Math.max(15, Math.min(245, Math.round(finalB)));
+
+            return "#" + (1 << 24 | finalR << 16 | finalG << 8 | finalB).toString(16).slice(1);
+        }
+
+        function min(a, b) { return a < b ? a : b; }
+
+        function generateRecipe() {
+            let minTotal = (currentMode === 'challenge') ? getChallengeMin() : 2;
+            let maxTotal = (currentMode === 'challenge') ? getChallengeMax() : 10;
+            
+            const availableColors = ['red', 'yellow', 'blue', 'white', 'black'];
+            const primaryColors = ['red', 'yellow', 'blue'];
+            
+            let targetCounts;
+            let recipeStr;
+            let attempts = 0;
+
+            do {
+                targetCounts = { red: 0, yellow: 0, blue: 0, white: 0, black: 0 };
+                let totalCount = Math.floor(Math.random() * (maxTotal - minTotal + 1)) + minTotal;
+                let remaining = totalCount;
+
+                // 1. 베이스 컬러 무조건 하나 확보
+                const forcedPrimary = primaryColors[Math.floor(Math.random() * primaryColors.length)];
+                targetCounts[forcedPrimary]++;
+                remaining--;
+
+                // 2. 다른 색 하나 무조건 확보
+                let secondColor = availableColors[Math.floor(Math.random() * availableColors.length)];
+                while (secondColor === forcedPrimary) secondColor = availableColors[Math.floor(Math.random() * availableColors.length)];
+                targetCounts[secondColor]++;
+                remaining--;
+
+                // 3. 나머지 랜덤 분배
+                for (let i = 0; i < remaining; i++) {
+                    targetCounts[availableColors[Math.floor(Math.random() * availableColors.length)]]++;
+                }
+
+                // --- 챌린지 모드 출제 조건 검사 ---
+                if (currentMode === 'challenge') {
+                    let usedColorTypes = 0;
+                    let usedPrimaries = 0;
+                    for (let c of availableColors) if (targetCounts[c] > 0) usedColorTypes++;
+                    for (let c of primaryColors) if (targetCounts[c] > 0) usedPrimaries++;
+
+                    // 조건 1: 5가지 색 모두 사용 금지
+                    if (usedColorTypes === 5) continue;
+                    // 조건 2: 4가지 색 사용 시, 3원색은 2개까지만 허용 (3개 모두 사용 금지)
+                    if (usedColorTypes === 4 && usedPrimaries === 3) continue;
+                }
+
+                // 레시피 문자열화 (중복 검사용)
+                recipeStr = `${targetCounts.red}-${targetCounts.yellow}-${targetCounts.blue}-${targetCounts.white}-${targetCounts.black}`;
+                
+                attempts++;
+                if (attempts > 50) break; // 무한루프 방지 안전장치
+
+            } while(currentMode === 'challenge' && usedRecipes.has(recipeStr));
+
+            if (currentMode === 'challenge') usedRecipes.add(recipeStr);
+            currentRecipe = targetCounts;
+            
+            let recipeArray = [];
+            let totalCountForUI = 0;
+            for (let c in targetCounts) { 
+                for (let i = 0; i < targetCounts[c]; i++) recipeArray.push(c); 
+                totalCountForUI += targetCounts[c];
+            }
+            const targetHex = calculateMixedColor(recipeArray);
+            
+            if (currentMode === 'recipe') {
+                document.getElementById('targetColorClay').style.backgroundColor = targetHex;
+                const recipeTextContainer = document.getElementById('recipeText');
+                recipeTextContainer.innerHTML = '';
+                for (let c in targetCounts) {
+                    if (targetCounts[c] > 0) {
+                        const row = document.createElement('div');
+                        row.className = 'flex items-center gap-2 w-full';
+                        row.innerHTML = `<div class="w-4 h-4 rounded-full shadow-inner" style="background-color: ${colors[c].hex}"></div>
+                                         <span class="flex-1">${colors[c].name}</span>
+                                         <b class="text-gray-800 text-lg">${targetCounts[c]}</b>개`;
+                        recipeTextContainer.appendChild(row);
+                    }
+                }
+            } else if (currentMode === 'challenge') {
+                document.getElementById('challengeTargetClay').style.backgroundColor = targetHex;
+                document.getElementById('challengeTotalCount').textContent = totalCountForUI;
+            }
+        }
+
+        function getChallengeMin() { return stageLevel === 1 ? 2 : (stageLevel === 2 ? 5 : 8); }
+        function getChallengeMax() { return stageLevel === 1 ? 4 : (stageLevel === 2 ? 7 : 10); }
+
+        function startChallengeProblem() {
+            clearInterval(timerInterval);
+            wrongAttempts = 0; 
+            if (stageLevel === 1) maxTime = 20;
+            else if (stageLevel === 2) maxTime = 25;
+            else maxTime = 30;
+            timeLeft = maxTime;
+            
+            updateChallengeStats();
+            generateRecipe(); 
+            resumeTimer();
+        }
+
+        function updateChallengeStats() {
+            document.getElementById('challengeLevelText').textContent = `${stageLevel}단계 (${currentStage}/10)`;
+            
+            // 신호등 업데이트
+            const l1 = document.getElementById('light1');
+            const l2 = document.getElementById('light2');
+            const l3 = document.getElementById('light3');
+            
+            l1.className = `w-3 h-3 rounded-full ${stageLevel >= 1 ? 'bg-emerald-500 shadow-[0_0_5px_#10b981]' : 'bg-gray-400/50'}`;
+            l2.className = `w-3 h-3 rounded-full ${stageLevel >= 2 ? 'bg-amber-400 shadow-[0_0_5px_#fbbf24]' : 'bg-gray-400/50'}`;
+            l3.className = `w-3 h-3 rounded-full ${stageLevel >= 3 ? 'bg-rose-500 shadow-[0_0_5px_#f43f5e]' : 'bg-gray-400/50'}`;
+
+            let heartHTML = '';
+            for (let i = 0; i < 5; i++) heartHTML += i < hearts ? '❤️ ' : '🖤 ';
+            document.getElementById('heartsContainer').innerHTML = heartHTML;
+        }
+
+        function resumeTimer() {
+            timerBar.style.transition = 'none';
+            timerBar.style.width = `${(timeLeft / maxTime) * 100}%`;
+            
+            setTimeout(() => {
+                timerBar.style.transition = 'width 100ms linear';
+                timerInterval = setInterval(() => {
+                    timeLeft -= 0.1;
+                    const percentage = (timeLeft / maxTime) * 100;
+                    timerBar.style.width = `${Math.max(0, percentage)}%`;
+                    
+                    if (percentage <= 30) timerBar.className = "h-full bg-rose-600 w-full transition-all duration-100 linear rounded-full";
+                    else timerBar.className = "h-full bg-rose-400 w-full transition-all duration-100 linear rounded-full";
+                    
+                    if (timeLeft <= 0) {
+                        clearInterval(timerInterval);
+                        handleTimeOut();
+                    }
+                }, 100);
+            }, 50);
+        }
+
+        function handleTimeOut() {
+            hearts--;
+            updateChallengeStats();
+            playWrongSound();
+            if (hearts <= 0) {
+                showResultModal('시간 초과! 게임이 끝났어요.', '하트가 전부 없어졌습니다.', 'text-rose-600', true);
+            } else {
+                showMessage(`시간 초과! 하트가 1개 깎입니다.`, 'text-rose-500');
+                setTimeout(() => { clearDough(true); startChallengeProblem(); }, 2000);
+            }
+        }
+
+        function checkAnswer(isChallenge) {
+            let isCorrect = true;
+            for (let color in window.lastUserCounts) {
+                if (window.lastUserCounts[color] !== (currentRecipe[color] || 0)) {
+                    isCorrect = false;
+                    break;
+                }
+            }
+
+            if (isCorrect) {
+                if(isChallenge) clearInterval(timerInterval);
+                playCorrectSound();
+                showMessage('✨ 정답입니다!', 'text-emerald-500');
+                
+                setTimeout(() => {
+                    if (isChallenge) {
+                        currentStage++;
+                        if (currentStage > 10) {
+                            // 단계업 시에만 컨페티
+                            confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 } });
+                            
+                            if (stageLevel === 1) {
+                                stageLevel = 2; currentStage = 1; hearts = 5; 
+                                showMessage('1단계 통과! 2단계로 갑니다!', 'text-amber-500');
+                                setTimeout(() => { clearDough(true); startChallengeProblem(); }, 3000);
+                            } else if (stageLevel === 2) {
+                                stageLevel = 3; currentStage = 1; hearts = 5;
+                                showMessage('2단계 통과! 마지막 3단계 진입!', 'text-rose-600');
+                                setTimeout(() => { clearDough(true); startChallengeProblem(); }, 3000);
+                            } else {
+                                showResultModal('🎉 모든 단계 통과! 🎉', '축하합니다! 당신은 색깔 반죽의 달인!', 'text-indigo-600', true);
+                            }
+                        } else {
+                            clearDough(true); startChallengeProblem();
+                        }
+                    } else {
+                        clearDough(true); generateRecipe();
+                    }
+                }, 1500);
+            } else {
+                playWrongSound();
+                if (isChallenge) {
+                    wrongAttempts++;
+                    clearInterval(timerInterval); 
+                    
+                    let maxAllowedWrong = stageLevel === 1 ? 1 : (stageLevel === 2 ? 2 : 3);
+                    
+                    if (wrongAttempts <= maxAllowedWrong) {
+                        setTimeout(() => { showHint(wrongAttempts); clearDough(true); }, 1000);
+                    } else {
+                        hearts--;
+                        updateChallengeStats();
+                        if (hearts <= 0) {
+                            showResultModal('게임 오버!', '하트가 전부 없어졌어요.', 'text-rose-600', true);
+                        } else {
+                            showMessage('정답이 아닙니다! 하트가 깎이고 새 문제가 나옵니다.', 'text-rose-500');
+                            setTimeout(() => { clearDough(true); startChallengeProblem(); }, 2500);
+                        }
+                    }
+                } else {
+                    showMessage('레시피와 다릅니다. 다시 만들어 보세요!', 'text-rose-500');
+                    setTimeout(() => clearDough(true), 1500);
+                }
+            }
+        }
+
+        // 고도화된 힌트 로직
+        function showHint(attemptCount) {
+            playClickSound();
+            let usedColors = [];
+            for (let c in currentRecipe) {
+                if (currentRecipe[c] > 0) usedColors.push({ color: c, count: currentRecipe[c] });
+            }
+            
+            // 수량 기준 내림차순, 동일수량 시 랜덤(Shuffle)
+            usedColors.sort((a, b) => {
+                if (b.count === a.count) return Math.random() - 0.5;
+                return b.count - a.count;
+            });
+
+            let hintColor, hintCount;
+            let targetIdx = 0; // 기본은 제일 많은 것(중수 첫번째)
+            
+            if (stageLevel === 1) {
+                // 초수: 1번 틀리면 2번째로 많은 것 알려줌
+                targetIdx = Math.min(1, usedColors.length - 1);
+            } else if (stageLevel === 2) {
+                // 중수: 1번 틀리면 제일 많은 것, 2번 틀리면 두번째 많은 것
+                targetIdx = Math.min(attemptCount - 1, usedColors.length - 1);
+            } else if (stageLevel === 3) {
+                // 고수: 1번(1위), 2번(2위), 3번(3위)
+                targetIdx = Math.min(attemptCount - 1, usedColors.length - 1);
+            }
+
+            hintColor = usedColors[targetIdx].color; 
+            hintCount = usedColors[targetIdx].count;
+
+            document.getElementById('hintText').innerHTML = `이 반죽에는 <br><span class="inline-block mt-3 px-3 py-1 bg-gray-100 rounded-lg shadow-sm border"><b style="color:${colors[hintColor].hex}; text-shadow: 1px 1px 1px #ccc;" class="text-2xl">${colors[hintColor].name} 반죽</b>이 <b class="text-2xl text-indigo-600 ml-1">${hintCount}</b>개</span><br><span class="text-base mt-2 inline-block">들어갔어요!</span>`;
+            
+            hintModal.classList.remove('hidden');
+            setTimeout(() => hintModal.style.opacity = '1', 10);
+
+            // 5초 후 자동 닫힘 (안 누를 경우)
+            clearTimeout(hintTimeout);
+            hintTimeout = setTimeout(() => {
+                if(!hintModal.classList.contains('hidden')) closeHint();
+            }, 5000);
+        }
+
+        function closeHint() {
+            playClickSound();
+            clearTimeout(hintTimeout);
+            hintModal.style.opacity = '0';
+            setTimeout(() => { 
+                hintModal.classList.add('hidden'); 
+                timeLeft = maxTime; // 힌트 닫은 후 시간 다시 100% 충전
+                resumeTimer(); 
+            }, 300);
+        }
+
+        function showResultModal(title, desc, titleColor, isGameOver = false) {
+            document.getElementById('resultTitle').textContent = title;
+            document.getElementById('resultTitle').className = `text-4xl font-black mb-4 ${titleColor}`;
+            document.getElementById('resultDesc').textContent = desc;
+            
+            const btnContainer = document.getElementById('resultButtons');
+            if (isGameOver) {
+                btnContainer.innerHTML = `<button onclick="startGame('challenge'); resultModal.classList.add('hidden');" class="w-full py-4 bg-rose-500 hover:bg-rose-400 text-white rounded-2xl text-xl font-black shadow-[0_4px_0_#be123c] active:translate-y-1 active:shadow-none transition-all cursor-pointer">다시 도전하기</button>
+                                          <button onclick="goHome()" class="w-full py-4 bg-gray-500 hover:bg-gray-400 text-white rounded-2xl text-xl font-black shadow-[0_4px_0_#4b5563] active:translate-y-1 active:shadow-none transition-all cursor-pointer">홈으로 돌아가기</button>`;
+            } else {
+                btnContainer.innerHTML = '';
+            }
+            
+            resultModal.classList.remove('hidden');
+            setTimeout(() => resultModal.style.opacity = '1', 10);
+        }
+
+        function isDarkColor(hex) {
+            let r = parseInt(hex.substring(1, 3), 16), g = parseInt(hex.substring(3, 5), 16), b = parseInt(hex.substring(5, 7), 16);
+            return ((r * 299 + g * 587 + b * 114) / 1000) < 128;
+        }
+    </script>
+</body>
+</html>
